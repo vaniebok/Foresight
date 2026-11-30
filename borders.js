@@ -21,3 +21,13 @@ function blueOutline(p,w,h,silver=false){
  let l=fit(rows,ymin,ymax,0),r=fit(rows,ymin,ymax,1),t=fit(cols,xmin,xmax,0),b=fit(cols,xmin,xmax,1);if(!l||!r||!t||!b)return null;let cross=(v,h)=>{let x=(v[0]+v[1]*h[0])/(1-v[1]*h[1]);return [x,h[0]+h[1]*x]};let q=[cross(l,t),cross(r,t),cross(r,b),cross(l,b)];let ar=(xmax-xmin)/(ymax-ymin);return Math.min(ar,1/ar)>.58&&Math.min(ar,1/ar)<.85&&q.every(([x,y])=>x>2&&y>2&&x<w-3&&y<h-3)?q:null;
 }
 function robustMargins(p,w,h){function edge(vertical,rev){let n=vertical?w:h,m=vertical?h:w, scores=[];for(let k=Math.ceil(n*.018);k<n*.085;k++){let vals=[];for(let j=Math.ceil(m*.15);j<m*.85;j+=Math.max(1,Math.floor(m/140))){let z=rev?n-1-k:k,i=(vertical?j*w+z:z*w+j)*4,d=vertical?4:4*w;let a=0;for(let c=0;c<3;c++){let before=0,after=0;for(let s=1;s<=4;s++){before+=p[i-s*d+c];after+=p[i+s*d+c]}a+=(before-after)**2/16}vals.push(Math.sqrt(a));}vals.sort((a,b)=>a-b);scores.push([k,vals[Math.floor(vals.length*.35)]]);}let peak=Math.max(...scores.map(a=>a[1]));if(peak<12)return null;let best=scores.find(a=>a[1]>=peak*.85);let group=scores.filter(a=>Math.abs(a[0]-best[0])<=4);best=group.reduce((a,b)=>a[1]>b[1]?a:b);return 100*best[0]/n;}return [edge(true,false),edge(true,true),edge(false,false),edge(false,true)];}
+// Independent directional transition voting; never use opposite-side symmetry.
+function adaptiveMargins(p,w,h,category,face){
+ function edge(vertical,rev){const n=vertical?w:h,m=vertical?h:w,step=Math.max(1,Math.floor(m/120)),rows=[];
+ const rgb=(k,j,c)=>p[(vertical?j*w+(rev?n-1-k:k):(rev?n-1-k:k)*w+j)*4+c];
+ for(let j=Math.round(m*.16);j<m*.84;j+=step){let a=[];for(let k=Math.ceil(n*.014);k<n*.105;k++){let dif=0;for(let c=0;c<3;c++){let x=0,y=0;for(let s=2;s<=5;s++){x+=rgb(k-s,j,c);y+=rgb(k+s,j,c)}dif+=(x-y)**2/16}a[k]=Math.sqrt(dif)}rows.push(a)}
+ let scores=[];for(let k=Math.ceil(n*.018);k<n*.10;k++){let hits=0,sum=0;for(let a of rows){let v=a[k];if(v>=15&&v>=Math.max(a[k-3]||0,a[k+3]||0)*.88){hits++;sum+=Math.min(v,95)}}scores.push({k,s:sum/rows.length,h:hits/rows.length})}
+ const peaks=scores.filter((a,i)=>a.h>=.40&&a.s>=11&&a.s>=(scores[i-2]?.s||0)&&a.s>=(scores[i+2]?.s||0)).sort((a,b)=>b.s-a.s);if(!peaks.length)return null;
+ let best=peaks[0];const near=peaks.filter(a=>a.s>=best.s*.83).sort((a,b)=>a.k-b.k);best=near[0];if(peaks.some(a=>Math.abs(a.k-best.k)>n*.025&&a.s>best.s*.95))return null;return 100*best.k/(n-1);
+ }return [edge(true,false),edge(true,true),edge(false,false),edge(false,true)];
+}
